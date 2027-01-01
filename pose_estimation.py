@@ -134,7 +134,7 @@ def orientation_status(candidates):
     return "NOT_FLAGGED"
 
 DEFAULT_CALIBRATION = "results/calibration_22mm/combined_20261231/camera_calibration.npz"
-MARKER_SIZE_M = 0.0919
+MARKER_SIZE_M = 0.094  # remeasured physical black-square side on 2027-01-01
 
 
 def marker_object_points(size_m):

@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 from pose_estimation import (
+    MARKER_SIZE_M as DEFAULT_MARKER_SIZE_M,
     estimate_pose_candidates,
     orientation_status,
     rotation_distance_degrees,
@@ -24,7 +25,7 @@ CALIBRATION = Path(
     "results/calibration_22mm/combined_20261231/camera_calibration.npz"
 )
 MARKER_ID = 0
-MARKER_SIZE_M = 0.0919
+MARKER_SIZE_M = DEFAULT_MARKER_SIZE_M
 FRAMES_PER_TRIAL = 50
 TRIALS = list(itertools.product((30, 50, 100), (0, 30, 60), (1, 2, 3)))
 K_APPROX = np.array(
@@ -39,7 +40,7 @@ OBJECT_POINTS = np.array(
 )
 FIELDS = [
     "session", "trial", "reference_depth_cm", "reference_inclination_deg",
-    "repeat", "frame", "elapsed_s", "camera_ok", "marker_detected",
+    "repeat", "frame", "elapsed_s", "camera_ok", "marker_detected", "marker_size_cm",
     "corners_json", "width_depth_cm", "approx_depth_cm",
     "approx_inclination_deg", "pnp_x_cm", "pnp_y_cm", "pnp_depth_cm",
     "pnp_inclination_deg", "pnp_method", "candidate_count",
@@ -143,7 +144,7 @@ def main():
     parser.add_argument("--camera", type=int, default=0)
     parser.add_argument("--calibration", type=Path, default=CALIBRATION)
     parser.add_argument("--output-dir", type=Path, default=Path("runs/physical"))
-    parser.add_argument("--marker-size-cm", type=float, default=9.19)
+    parser.add_argument("--marker-size-cm", type=float, default=DEFAULT_MARKER_SIZE_M * 100)
     args = parser.parse_args()
     if not np.isfinite(args.marker_size_cm) or args.marker_size_cm <= 0:
         parser.error("Marker side must be positive and finite")
@@ -217,6 +218,7 @@ def main():
                             "session": session, "trial": trial_number,
                             "reference_depth_cm": depth,
                             "reference_inclination_deg": yaw,
+                            "marker_size_cm": args.marker_size_cm,
                             "repeat": repeat, "frame": frame_count,
                             "elapsed_s": round(now - recording_at, 6),
                             "camera_ok": int(ok),

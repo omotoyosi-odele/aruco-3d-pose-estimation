@@ -76,7 +76,7 @@ def test_orientation_heuristic():
 
 def test_geometry_and_calibration():
     assert RESOLUTION == (1920, 1080)
-    assert np.linalg.norm(OBJECT_POINTS[1] - OBJECT_POINTS[0]) == pytest.approx(.0919)
+    assert np.linalg.norm(OBJECT_POINTS[1] - OBJECT_POINTS[0]) == pytest.approx(.094)
     assert inclination_degrees(scene(.5, 45)[1]) == pytest.approx(45)
     with pytest.raises(ValueError):
         marker_object_points(0)

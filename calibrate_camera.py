@@ -8,15 +8,15 @@ import numpy as np
 CHECKERBOARD = (9, 6)
 
 # Actual measured checkerboard dimensions
-SQUARE_WIDTH_M = 0.022
-SQUARE_HEIGHT_M = 0.022
+SQUARE_WIDTH_M = 0.0225
+SQUARE_HEIGHT_M = 0.0225
 
 # Reserve diverse views for validation
 VALIDATION_IDS = {4, 8, 13, 17, 23}
 
 parser = argparse.ArgumentParser()
 parser.add_argument("image_dir", type=Path)
-parser.add_argument("--square-width-mm", type=float, default=22)
+parser.add_argument("--square-width-mm", type=float, default=22.5)
 parser.add_argument("--square-height-mm", type=float, default=None)
 parser.add_argument("--detector", choices=["classic", "sb"], default="classic")
 parser.add_argument("--output", type=Path)

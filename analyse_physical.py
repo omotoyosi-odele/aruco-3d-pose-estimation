@@ -9,11 +9,39 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
+def rescale_marker_size(data, recorded_size_cm, corrected_size_cm):
+    """Correct metric estimates only; reference distances and angles stay fixed.
+
+    Uniformly scaling the marker object points and translation leaves their
+    normalized camera projection unchanged. Retain the original observations,
+    candidate selection, rotations, timings and detection statuses.
+    """
+    sizes = np.array([recorded_size_cm, corrected_size_cm], dtype=float)
+    if not np.isfinite(sizes).all() or np.any(sizes <= 0):
+        raise ValueError("Both marker sizes must be positive and finite.")
+    if "marker_size_cm" in data and not np.allclose(
+        data["marker_size_cm"].to_numpy(dtype=float), recorded_size_cm,
+        rtol=0, atol=1e-9,
+    ):
+        raise ValueError("Recorded marker-size metadata does not match the specified source size.")
+    corrected = data.copy()
+    factor = corrected_size_cm / recorded_size_cm
+    for col in ("width_depth_cm", "approx_depth_cm", "pnp_x_cm", "pnp_y_cm", "pnp_depth_cm"):
+        corrected[col] = corrected[col] * factor
+    return corrected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csvs", nargs="+", type=Path)
     parser.add_argument("--output", type=Path, default=Path("runs/physical_summary"))
+    parser.add_argument("--recorded-marker-size-cm", type=float,
+                        help="Side length assumed when the input CSVs were recorded.")
+    parser.add_argument("--corrected-marker-size-cm", type=float,
+                        help="Remeasured side length; applies a post-hoc metric rescaling.")
     args = parser.parse_args()
+    if (args.recorded_marker_size_cm is None) != (args.corrected_marker_size_cm is None):
+        parser.error("Specify both marker sizes together, or neither.")
     d = pd.concat([pd.read_csv(p) for p in args.csvs], ignore_index=True)
     if d.duplicated(["trial", "frame"]).any():
         raise ValueError("Duplicate trial-frame IDs; select one complete session per trial.")
@@ -24,6 +52,17 @@ def main():
     if actual != expected or not d.groupby('trial')['frame'].apply(
         lambda s: sorted(s.tolist()) == list(range(1,51))).all():
         raise ValueError("Expected the complete set of 27 placements x 50 frames.")
+    correction = None
+    if args.recorded_marker_size_cm is not None:
+        d = rescale_marker_size(d, args.recorded_marker_size_cm, args.corrected_marker_size_cm)
+        correction = {
+            "recorded_marker_side_cm": args.recorded_marker_size_cm,
+            "corrected_marker_side_cm": args.corrected_marker_size_cm,
+            "translation_scale": args.corrected_marker_size_cm / args.recorded_marker_size_cm,
+            "method": "Uniform metric rescaling of recorded width and PnP translations, without refitting pose candidates.",
+            "reference_assumption": "Nominal reference distances and angles unchanged.",
+            "source_csvs": [str(p) for p in args.csvs],
+        }
     out=args.output
     out.mkdir(parents=True, exist_ok=True)
     for name, column in [('width','width_depth_cm'), ('approx','approx_depth_cm'), ('pnp','pnp_depth_cm')]:
@@ -50,6 +89,10 @@ def main():
         depth_mean_cm=('pnp_depth_cm','mean'), depth_sd_cm=('pnp_depth_cm','std'),
         inclination_mean_deg=('pnp_inclination_deg','mean'), inclination_sd_deg=('pnp_inclination_deg','std'),
         unique_corner_sets=('corners_json','nunique'), flagged_frames=('flagged','sum'))
+    if correction is not None:
+        paired = d.groupby(['trial','reference_depth_cm','reference_inclination_deg','repeat'])[
+            ['width_depth_mae_cm','approx_depth_mae_cm','pnp_depth_mae_cm']].mean()
+        placement = placement.join(paired)
     placement.to_csv(out/'by_placement.csv',float_format='%.6f')
     between=placement.groupby(['reference_depth_cm','reference_inclination_deg'])[
         ['depth_mean_cm','inclination_mean_deg']].std()
@@ -83,6 +126,18 @@ def main():
                        'Ambiguity flag was developed on simulated observations and assessed on this limited physical setup.',
                        'Timing excludes acquisition, display, approximate solver, CSV writes and other overhead.']
     }
+    if correction is not None:
+        comparable = paired.dropna(subset=['approx_depth_mae_cm', 'pnp_depth_mae_cm'])
+        summary['marker_size_correction'] = correction
+        summary['paired_placement_comparison'] = {
+            'comparable_placements': len(comparable),
+            'calibrated_lower_mae_placements': int(
+                (comparable.pnp_depth_mae_cm < comparable.approx_depth_mae_cm).sum()),
+            'approximate_lower_mae_placements': int(
+                (comparable.approx_depth_mae_cm < comparable.pnp_depth_mae_cm).sum()),
+            'mean_calibrated_minus_approximate_mae_cm': float(
+                (comparable.pnp_depth_mae_cm - comparable.approx_depth_mae_cm).mean()),
+        }
     (out/'summary.json').write_text(json.dumps(summary, indent=2)+'\n')
     by_angle=d.groupby('reference_inclination_deg')[metrics].mean()
     plt.rcParams.update({'font.size': 10, 'axes.spines.top':False,'axes.spines.right':False,
@@ -99,6 +154,8 @@ def main():
     axes[1].bar_label(bars,labels=[f'{v:.2f}' for v in vals],padding=3)
     axes[1].set(title='Overall depth error',ylabel='Depth MAE (cm)',ylim=(0,max(vals)*1.18))
     axes[1].grid(axis='y',alpha=.2)
+    if correction is not None:
+        fig.suptitle(f"Post-hoc marker size correction: {args.recorded_marker_size_cm:g} to {args.corrected_marker_size_cm:g} cm", fontsize=11)
     fig.savefig(out/'physical_depth_accuracy.png',dpi=190,bbox_inches='tight')
     plt.close(fig)
     fig,axes=plt.subplots(1,2,figsize=(10,4.1),layout='constrained')

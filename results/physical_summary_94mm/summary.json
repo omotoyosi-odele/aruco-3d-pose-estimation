@@ -1,0 +1,65 @@
+{
+  "attempted_frames": 1350,
+  "placements": 27,
+  "camera_success_frames": 1350,
+  "detections": 1350,
+  "calibrated_pose_success_frames": 1350,
+  "valid_depth_estimates": {
+    "width_depth_cm": 1350,
+    "approx_depth_cm": 1350,
+    "pnp_depth_cm": 1350
+  },
+  "mean_errors": {
+    "width_depth_mae_cm": 25.93621484427245,
+    "approx_depth_mae_cm": 1.3201859405653422,
+    "pnp_depth_mae_cm": 1.454648054539722,
+    "width_depth_bias_cm": 25.741761772673822,
+    "approx_depth_bias_cm": -0.05800962510529488,
+    "pnp_depth_bias_cm": 1.2111299769246806,
+    "approx_inclination_mae_deg": 2.406608496271006,
+    "pnp_inclination_mae_deg": 2.6592318410693876
+  },
+  "calibrated_depth_relative_mae_pct": 2.9268585321384886,
+  "mean_within_placement_depth_sd_cm": 0.07741251102339126,
+  "mean_within_placement_inclination_sd_deg": 0.6743145189213794,
+  "mean_between_placement_depth_sd_cm": 1.528554615697152,
+  "mean_between_placement_inclination_sd_deg": 1.262067575162588,
+  "ambiguity": {
+    "threshold_angle_error_deg": 10,
+    "flagged": 231,
+    "unflagged": 1119,
+    "large_errors": 53,
+    "large_errors_flagged": 53,
+    "flagged_mean_inclination_error_deg": 7.719151661721087,
+    "unflagged_mean_inclination_error_deg": 1.6146907520876697
+  },
+  "timing_ms": {
+    "detection_median": 7.170187484007329,
+    "calibrated_solver_median": 0.0558750471100211,
+    "sum_median": 7.230375020299107,
+    "sum_p95": 9.201224986463787
+  },
+  "limitations": [
+    "Manual nominal depth and inclination references, not precision metrology.",
+    "Frames within a placement are correlated and may have identical corner coordinates.",
+    "Ambiguity flag was developed on simulated observations and assessed on this limited physical setup.",
+    "Timing excludes acquisition, display, approximate solver, CSV writes and other overhead."
+  ],
+  "marker_size_correction": {
+    "recorded_marker_side_cm": 9.19,
+    "corrected_marker_side_cm": 9.4,
+    "translation_scale": 1.0228509249183897,
+    "method": "Uniform metric rescaling of recorded width and PnP translations, without refitting pose candidates.",
+    "reference_assumption": "Nominal reference distances and angles unchanged.",
+    "source_csvs": [
+      "results/physical/20261231_215041_005655/physical_benchmark.csv",
+      "results/physical/20261231_215226_466006/physical_benchmark.csv"
+    ]
+  },
+  "paired_placement_comparison": {
+    "comparable_placements": 27,
+    "calibrated_lower_mae_placements": 10,
+    "approximate_lower_mae_placements": 17,
+    "mean_calibrated_minus_approximate_mae_cm": 0.13446211397437974
+  }
+}
