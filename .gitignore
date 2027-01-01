@@ -1,20 +1,12 @@
-# Python
 __pycache__/
 *.py[cod]
-.ipynb_checkpoints/
-
-# Virtual environments
+.pytest_cache/
+.DS_Store
 .venv/
 venv/
 .env
-.env.*
-
-# macOS
-.DS_Store
-
-# Generated marker
-marker_0.png
-
-# IDE settings
 .vscode/
-.idea/
+.ipynb_checkpoints/
+data/calibration/
+runs/
+/marker_0.png

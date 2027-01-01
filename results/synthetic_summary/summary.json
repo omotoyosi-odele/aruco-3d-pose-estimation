@@ -1,0 +1,22 @@
+{
+  "trials": 3630,
+  "valid_poses": 3630,
+  "mean_errors": {
+    "width_error_cm": 58.92338390725757,
+    "approx_depth_error_cm": 2.206597127643693,
+    "pnp_depth_error_cm": 1.1047807418852456,
+    "pnp_rotation_error_deg": 6.8243358572415,
+    "oracle_rotation_error_deg": 3.7510630572967814
+  },
+  "noiseless_trials": 30,
+  "noiseless_max_rotation_error_deg": 1.2074182697257331e-06,
+  "noiseless_max_translation_error_cm": 1.488343335679881e-07,
+  "noisy_trials": 3600,
+  "noisy_alternate_better": 325,
+  "noisy_flagged": 859,
+  "noisy_unflagged": 2741,
+  "noisy_large_rotation_errors": 534,
+  "noisy_large_rotation_errors_flagged": 370,
+  "noisy_unflagged_rotation_mae_deg": 3.6455216370587187,
+  "noisy_flagged_rotation_mae_deg": 17.20601205144803
+}

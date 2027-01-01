@@ -1,176 +1,78 @@
+"""Live calibrated ArUco pose demo with ambiguity-aware orientation."""
+import argparse
+
 import cv2
 import numpy as np
 
-# Camera calibration values
-FOCAL_LENGTH = 1058.27  # pixels
-MARKER_WIDTH = 6.35     # centimetres
-
-# Approximate camera intrinsic matrix
-camera_matrix = np.array([
-    [FOCAL_LENGTH, 0, 960],
-    [0, FOCAL_LENGTH, 540],
-    [0, 0, 1]
-], dtype=np.float64)
-
-# Assume no lens distortion for this initial experiment
-dist_coeffs = np.zeros((5, 1), dtype=np.float64)
-
-# Marker width in metres
-MARKER_SIZE_M = 0.0635
-
-# Define the marker's four corners in 3D space
-half_size = MARKER_SIZE_M / 2
-
-object_points = np.array([
-    [-half_size,  half_size, 0],  # Top-left
-    [ half_size,  half_size, 0],  # Top-right
-    [ half_size, -half_size, 0],  # Bottom-right
-    [-half_size, -half_size, 0]   # Bottom-left
-], dtype=np.float32)
-
-# Set up ArUco detection
-dictionary = cv2.aruco.getPredefinedDictionary(
-    cv2.aruco.DICT_4X4_50
+from pose_estimation import (
+    DEFAULT_CALIBRATION, MARKER_SIZE_M, estimate_pose_candidates,
+    inclination_degrees, load_calibration, marker_object_points,
+    orientation_status, width_depth_m,
 )
 
-parameters = cv2.aruco.DetectorParameters()
 
-detector = cv2.aruco.ArucoDetector(
-    dictionary, parameters
-)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--calibration", default=DEFAULT_CALIBRATION)
+    parser.add_argument("--marker-size-cm", type=float, default=MARKER_SIZE_M * 100)
+    parser.add_argument("--camera", type=int, default=0)
+    args = parser.parse_args()
+    K, D, expected = load_calibration(args.calibration)
+    size = args.marker_size_cm / 100
+    object_points = marker_object_points(size)
+    detector = cv2.aruco.ArucoDetector(
+        cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50),
+        cv2.aruco.DetectorParameters(),
+    )
+    cap = cv2.VideoCapture(args.camera)
+    if not cap.isOpened():
+        cap.release()
+        raise RuntimeError("Could not open camera")
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                raise RuntimeError("Could not read camera frame")
+            h, w = frame.shape[:2]
+            if (w, h) != expected:
+                raise RuntimeError(f"Calibration expects {expected}, camera returned {(w,h)}")
+            corners, ids, _ = detector.detectMarkers(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
+            lines = ["Show marker ID 0 | Q or Esc to quit"]
+            color = (255, 255, 255)
+            if ids is not None:
+                cv2.aruco.drawDetectedMarkers(frame, corners, ids)
+                matches = np.flatnonzero(ids.ravel() == 0)
+                if matches.size:
+                    pts = np.asarray(corners[matches[0]], dtype=np.float64).reshape(4, 2)
+                    candidates = estimate_pose_candidates(pts, K, D, object_points)
+                    status = orientation_status(candidates)
+                    baseline = width_depth_m(pts, K, D, size)
+                    lines = [f"Width depth: {baseline*100:.1f} cm", f"Orientation: {status}"]
+                    if candidates:
+                        best = candidates[0]
+                        x, y, z = best["t"] * 100
+                        lines.insert(0, f"PnP x/y/z: {x:.1f} / {y:.1f} / {z:.1f} cm")
+                        lines.append(f"Inclination (estimate): {inclination_degrees(best['R']):.1f} deg")
+                        lines.append(f"Corner RMS: {best['reprojection_error']:.2f} px | {best['method']}")
+                        if status == "NOT_FLAGGED":
+                            rvec, _ = cv2.Rodrigues(best["R"])
+                            cv2.drawFrameAxes(frame, K, D, rvec, best["t"].reshape(3, 1), size / 2)
+                            color = (90, 240, 90)
+                        else:
+                            color = (0, 190, 255)
+            cv2.rectangle(frame, (0, 0), (w, 12 + 33*len(lines)), (0, 0, 0), -1)
+            for i, line in enumerate(lines):
+                cv2.putText(frame, line, (12, 29 + 33*i), cv2.FONT_HERSHEY_SIMPLEX,
+                            .8, color, 2, cv2.LINE_AA)
+            if w > 1200:
+                frame = cv2.resize(frame, (1200, round(h*1200/w)))
+            cv2.imshow("ArUco calibrated pose", frame)
+            if cv2.waitKey(1) & 0xff in (ord("q"), 27):
+                break
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
 
-# Open webcam
-cap = cv2.VideoCapture(0)
 
-# Read the webcam's frame dimensions
-frame_width = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
-frame_height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-
-print(f"Camera resolution: {frame_width:.0f} x {frame_height:.0f}")
-
-if not cap.isOpened():
-    raise RuntimeError("Could not access webcam")
-
-while True:
-    success, frame = cap.read()
-
-    if not success:
-        print("Failed to capture frame")
-        break
-
-    # Convert image to grayscale
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-
-    # Detect ArUco markers
-    corners, ids, rejected = detector.detectMarkers(gray)
-
-    # Draw markers if detected
-    # if ids is not None:
-    #     cv2.aruco.drawDetectedMarkers(frame, corners, ids)
-    #     print("Corners:", corners)
-    
-    if ids is not None:
-        cv2.aruco.drawDetectedMarkers(frame, corners, ids)
-
-        # Get the four corners of the first detected marker
-        marker_corners = corners[0][0]
-
-        # Extract top-left and top-right coordinates
-        top_left = marker_corners[0]
-        top_right = marker_corners[1]
-
-        # Calculate the top edge length in pixels
-        width_pixels = np.linalg.norm(top_right - top_left)
-
-        # Estimate distance using the pinhole camera model
-        distance_cm = (
-            FOCAL_LENGTH * MARKER_WIDTH
-        ) / width_pixels
-
-        # Display estimated distance on video
-        cv2.putText(
-            frame,
-            f"Distance: {distance_cm:.1f} cm",
-            (20, 80),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.8,
-            (0, 255, 0),
-            2
-        )
-
-        # Display the calculated width on the camera feed
-        cv2.putText(
-            frame,
-            f"Width: {width_pixels:.1f} px",
-            (20, 40),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.8,
-            (0, 255, 0),
-            2
-        )
-
-        # Estimate the marker's 3D pose
-        success_pnp, rvec, tvec = cv2.solvePnP(
-            object_points,
-            marker_corners,
-            camera_matrix,
-            dist_coeffs,
-            flags=cv2.SOLVEPNP_IPPE_SQUARE
-        )
-
-        if success_pnp:
-            # Translation components in metres
-            x, y, z = tvec.flatten()
-
-            # Convert rotation vector to rotation matrix
-            rotation_matrix, _ = cv2.Rodrigues(rvec)
-
-            # Get the marker's surface normal in camera coordinates
-            normal = rotation_matrix[:, 2]
-
-            # Calculate inclination relative to the camera's optical axis
-            cos_theta = np.clip(abs(normal[2]), 0.0, 1.0)
-            tilt_degrees = np.degrees(np.arccos(cos_theta))
-
-            # Display marker tilt
-            cv2.putText(
-                frame,
-                f"Tilt: {tilt_degrees:.1f} degrees",
-                (20, 160),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (0, 255, 0),
-                2
-            )
-
-            # Display estimated 3D coordinates
-            cv2.putText(
-                frame,
-                f"X: {x:.3f}  Y: {y:.3f}  Z: {z:.3f} m",
-                (20, 120),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (0, 255, 0),
-                2
-            )
-
-            # Draw the marker's 3D coordinate axes
-            cv2.drawFrameAxes(
-                frame,
-                camera_matrix,
-                dist_coeffs,
-                rvec,
-                tvec,
-                MARKER_SIZE_M / 2
-            )
-
-    # Display video
-    cv2.imshow("Robot Perception", frame)
-
-    # Press Q to exit
-    if cv2.waitKey(1) & 0xFF == ord("q"):
-        break
-
-# Clean up
-cap.release()
-cv2.destroyAllWindows()
+if __name__ == "__main__":
+    main()

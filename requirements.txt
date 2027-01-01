@@ -1,2 +1,5 @@
 opencv-contrib-python>=4.7
 numpy
+pandas
+matplotlib
+pytest
